@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 雙語在地化翻譯與專有名詞校對機器人</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'Noto Sans JP', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    @keyframes pulse-subtle {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+    .animate-pulse-subtle {
+      animation: pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen font-sans antialiased flex flex-col">
+
+  <!-- Toast Notification Hub (No alerts allowed) -->
+  <div id="toastContainer" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- App Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm backdrop-blur-md bg-white/90">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white shadow-md shadow-indigo-100">
+          <i class="fa-solid fa-language text-lg"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
+            AI 雙語在地化翻譯機器人
+            <span class="text-xs bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-full font-medium">EN & JA Localization</span>
+          </h1>
+          <p class="text-xs text-slate-500">專門針對英日語境文化、商務習慣與專有名詞校正的在地化助手</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button id="btnSampleText" class="text-xs text-slate-600 hover:text-indigo-600 font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-indigo-200 hover:bg-indigo-50/50 transition">
+          <i class="fa-solid fa-lightbulb mr-1 text-amber-500"></i> 填入範例文章
+        </button>
+        <button id="btnClearAll" class="text-xs text-slate-500 hover:text-rose-600 font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-rose-200 hover:bg-rose-50/50 transition">
+          <i class="fa-solid fa-trash-can mr-1"></i> 清空
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full flex flex-col gap-6">
+
+    <!-- Top Input Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      
+      <!-- Source Input Panel -->
+      <section class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col h-full">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+            <h2 class="font-semibold text-slate-800 text-sm">原始內容輸入 (文字或檔案)</h2>
+          </div>
+          <span id="charCount" class="text-xs text-slate-400">0 字元</span>
+        </div>
+
+        <!-- File Upload Area -->
+        <div id="dropZone" class="mb-3 border-2 border-dashed border-slate-200 rounded-xl p-3 bg-slate-50 hover:bg-indigo-50/30 hover:border-indigo-300 transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-lg bg-indigo-100/80 text-indigo-600 flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-cloud-arrow-up text-base"></i>
+            </div>
+            <div>
+              <p class="text-xs font-medium text-slate-700">拖曳檔案至此，或點擊選取檔案</p>
+              <p class="text-[11px] text-slate-400">支援 .txt, .md, .pdf, .docx, .png, .jpg (圖片將以 OCR 自動辨識)</p>
+            </div>
+          </div>
+          <label class="cursor-pointer bg-white border border-slate-300 hover:border-indigo-500 text-slate-700 text-xs px-3 py-1.5 rounded-lg shadow-sm font-medium transition">
+            瀏覽檔案
+            <input type="file" id="fileInput" class="hidden" accept=".txt,.md,.pdf,.png,.jpg,.jpeg,.json,.csv">
+          </label>
+        </div>
+
+        <!-- File Preview Badge (Hidden initially) -->
+        <div id="fileAttachedCard" class="hidden mb-3 p-2.5 bg-indigo-50/80 border border-indigo-200 rounded-xl flex items-center justify-between">
+          <div class="flex items-center gap-2 overflow-hidden">
+            <i class="fa-solid fa-file-lines text-indigo-600 text-sm shrink-0"></i>
+            <span id="fileNameDisplay" class="text-xs font-semibold text-indigo-950 truncate">檔名.txt</span>
+            <span id="fileSizeDisplay" class="text-[10px] text-indigo-600 shrink-0"></span>
+          </div>
+          <button id="btnRemoveFile" class="text-slate-400 hover:text-rose-500 text-xs px-1.5 py-0.5 rounded transition">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <!-- Text Input Area -->
+        <textarea 
+          id="sourceTextInput" 
+          rows="8" 
+          placeholder="在此輸入或貼上欲翻譯的繁體中文文章、商業信件、行銷文案、產品說明或專有名詞..." 
+          class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition resize-none flex-1 leading-relaxed custom-scrollbar"
+        ></textarea>
+
+        <!-- Translation Style Controls -->
+        <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <label for="toneSelect" class="text-xs font-medium text-slate-600">語氣風格：</label>
+            <select id="toneSelect" class="text-xs bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+              <option value="business">商務正式 (敬語 / 專業文書)</option>
+              <option value="tech">科技在地化 (IT / 軟體UI / 規格書)</option>
+              <option value="marketing">行銷創意 (打動人心 / 廣告宣傳)</option>
+              <option value="casual">自然日常 (口語流暢 / 社交互動)</option>
+            </select>
+          </div>
+
+          <button id="btnTranslate" class="w-full sm:w-auto bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-medium text-sm px-6 py-2.5 rounded-xl shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-2">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <span>翻譯並生成專有名詞表</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Target Outputs Panel (EN & JA Tabs) -->
+      <section class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col h-full">
+        
+        <!-- Language Switcher Tab Bar -->
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3 mb-3">
+          <div class="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl text-xs font-medium">
+            <button id="tabBtnEn" class="px-3 py-1.5 rounded-lg bg-white shadow-sm text-indigo-700 font-semibold transition flex items-center gap-1.5">
+              <span>🇺🇸 英文譯文</span>
+              <span class="text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded-md">English</span>
+            </button>
+            <button id="tabBtnJa" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5">
+              <span>🇯🇵 日文譯文</span>
+              <span class="text-[10px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded-md">日本語</span>
+            </button>
+            <button id="tabBtnBoth" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition hidden sm:flex items-center gap-1">
+              <span>雙語對照</span>
+            </button>
+          </div>
+
+          <!-- Quick Action Buttons -->
+          <div class="flex items-center gap-1.5">
+            <div id="speechControls" class="flex items-center gap-1 bg-slate-100/80 p-1 rounded-lg border border-slate-200/70">
+              <button id="btnSpeak" title="開始朗讀 / 繼續播放" class="px-2 py-1 text-slate-600 hover:text-indigo-600 hover:bg-white rounded-md text-xs transition flex items-center gap-1">
+                <i class="fa-solid fa-play"></i>
+                <span class="hidden md:inline text-[11px] font-medium">朗讀</span>
+              </button>
+              <button id="btnPauseSpeech" title="暫停朗讀" class="hidden px-2 py-1 text-amber-600 hover:bg-white rounded-md text-xs transition flex items-center gap-1">
+                <i class="fa-solid fa-pause"></i>
+                <span class="hidden md:inline text-[11px] font-medium">暫停</span>
+              </button>
+              <button id="btnStopSpeech" title="停止朗讀" class="hidden px-2 py-1 text-rose-600 hover:bg-white rounded-md text-xs transition flex items-center gap-1">
+                <i class="fa-solid fa-stop"></i>
+                <span class="hidden md:inline text-[11px] font-medium">停止</span>
+              </button>
+            </div>
+            <button id="btnCopyTranslation" title="複製目前譯文" class="p-2 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-lg text-xs transition">
+              <i class="fa-regular fa-copy"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Translation Viewports -->
+        <div class="flex-1 min-h-[260px] flex flex-col relative">
+          
+          <!-- Loading State Overlay -->
+          <div id="loadingOverlay" class="hidden absolute inset-0 bg-white/90 backdrop-blur-sm z-20 flex flex-col items-center justify-center rounded-xl">
+            <div class="w-10 h-10 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mb-3"></div>
+            <p class="text-sm font-semibold text-slate-800">正在深入解析語意與在地化專有名詞...</p>
+            <p class="text-xs text-slate-500 mt-1">針對英、美、日當地慣用法進行文化脈絡比對中</p>
+          </div>
+
+          <!-- Empty State -->
+          <div id="emptyState" class="flex-1 flex flex-col items-center justify-center text-center p-8 text-slate-400">
+            <div class="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+              <i class="fa-regular fa-comment-dots text-xl"></i>
+            </div>
+            <p class="text-sm font-medium text-slate-600">尚未有翻譯結果</p>
+            <p class="text-xs text-slate-400 max-w-xs mt-1">請在左側輸入文字或上傳文件，系統將為您生成自然且符合當地文化的英日雙語翻譯。</p>
+          </div>
+
+          <!-- English View -->
+          <div id="viewEnglish" class="hidden flex-1 flex flex-col">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-medium text-slate-500">English (Natural & Localized)</span>
+              <span id="enWordCount" class="text-[11px] text-slate-400">0 words</span>
+            </div>
+            <div id="contentEn" class="flex-1 p-4 bg-slate-50 border border-slate-200 rounded-xl text-sm leading-relaxed text-slate-800 whitespace-pre-wrap font-sans custom-scrollbar overflow-y-auto max-h-[300px]"></div>
+          </div>
+
+          <!-- Japanese View -->
+          <div id="viewJapanese" class="hidden flex-1 flex flex-col">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-medium text-slate-500">日本語 (自然な表現・現地化対応)</span>
+              <span id="jaCharCount" class="text-[11px] text-slate-400">0 文字</span>
+            </div>
+            <div id="contentJa" class="flex-1 p-4 bg-slate-50 border border-slate-200 rounded-xl text-sm leading-relaxed text-slate-800 whitespace-pre-wrap font-sans custom-scrollbar overflow-y-auto max-h-[300px]"></div>
+          </div>
+
+          <!-- Dual Side-by-Side View -->
+          <div id="viewBoth" class="hidden flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[300px] overflow-y-auto custom-scrollbar">
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div class="text-[11px] font-semibold text-indigo-700 mb-1">🇺🇸 English</div>
+              <div id="contentBothEn" class="text-xs text-slate-800 whitespace-pre-wrap leading-relaxed"></div>
+            </div>
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div class="text-[11px] font-semibold text-rose-700 mb-1">🇯🇵 日本語</div>
+              <div id="contentBothJa" class="text-xs text-slate-800 whitespace-pre-wrap leading-relaxed"></div>
+            </div>
+          </div>
+
+          <!-- Translation Rationale / Notes -->
+          <div id="notesCard" class="hidden mt-3 p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl text-xs text-amber-900 flex items-start gap-2">
+            <i class="fa-solid fa-circle-info text-amber-600 mt-0.5 shrink-0"></i>
+            <div id="translationNotesText" class="leading-relaxed"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Bottom Section: Terminology & Localization Suggestions Table -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+        <div>
+          <div class="flex items-center gap-2">
+            <div class="w-6 h-6 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs font-bold">
+              <i class="fa-solid fa-book-bookmark"></i>
+            </div>
+            <h3 class="font-bold text-slate-900 text-base">專有名詞與在地化慣用建議確認表</h3>
+            <span id="glossaryCountBadge" class="text-xs bg-slate-100 text-slate-600 font-semibold px-2 py-0.5 rounded-full">共 0 項</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">針對英、美、日當地市場與文化習慣，檢視品牌名稱、專有技術、法規術語或文化詞彙的在地化建議。</p>
+        </div>
+
+        <!-- Filter & Table Tools -->
+        <div class="flex items-center gap-2">
+          <button id="btnCopyGlossaryMarkdown" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg border border-slate-200 transition flex items-center gap-1.5">
+            <i class="fa-regular fa-clipboard"></i> 複製表格 (Markdown)
+          </button>
+          <button id="btnExportCsv" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-3 py-1.5 rounded-lg border border-slate-200 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-file-csv"></i> 匯出 CSV
+          </button>
+        </div>
+      </div>
+
+      <!-- Table Container -->
+      <div class="overflow-x-auto mt-3 custom-scrollbar">
+        <table class="w-full text-left border-collapse min-w-[750px]">
+          <thead>
+            <tr class="bg-slate-50/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+              <th class="py-3 px-3 w-12 text-center">確認</th>
+              <th class="py-3 px-4 w-40">原文詞彙 / 專有名詞</th>
+              <th class="py-3 px-3 w-28">分類</th>
+              <th class="py-3 px-4">🇺🇸 英語在地化譯法與背景</th>
+              <th class="py-3 px-4">🇯🇵 日語在地化譯法與片假名/和製漢語</th>
+              <th class="py-3 px-4 w-52">其他在地化備選詞</th>
+            </tr>
+          </thead>
+          <tbody id="glossaryTableBody" class="divide-y divide-slate-100 text-xs text-slate-700">
+            <!-- Empty Placeholder -->
+            <tr id="emptyGlossaryRow">
+              <td colspan="6" class="py-10 text-center text-slate-400">
+                <i class="fa-regular fa-folder-open text-2xl mb-2 block"></i>
+                點擊上方「翻譯並生成專有名詞表」後，系統將在此列出萃取的專有名詞與在地建議
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <span>AI Localization Engine powered by Gemini 3 Flash</span>
+      <span class="flex items-center gap-2">
+        <i class="fa-solid fa-shield-halved text-emerald-500"></i> 符合企業級文化在地化標準 (US / UK / JP Business Conventions)
+      </span>
+    </div>
+  </footer>
+
+  <!-- Core JavaScript Logic -->
+  <script>
+    // State management
+    const state = {
+      sourceText: "",
+      attachedFile: null, // { name, size, type, data: base64/text, isBinary }
+      activeTab: "en",    // "en" | "ja" | "both"
+      translationData: null,
+      confirmedTerms: new Set(),
+      isTranslating: false
+    };
+
+    // DOM Elements
+    const sourceTextInput = document.getElementById("sourceTextInput");
+    const charCount = document.getElementById("charCount");
+    const toneSelect = document.getElementById("toneSelect");
+    const btnTranslate = document.getElementById("btnTranslate");
+    const btnClearAll = document.getElementById("btnClearAll");
+    const btnSampleText = document.getElementById("btnSampleText");
+
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    const fileAttachedCard = document.getElementById("fileAttachedCard");
+    const fileNameDisplay = document.getElementById("fileNameDisplay");
+    const fileSizeDisplay = document.getElementById("fileSizeDisplay");
+    const btnRemoveFile = document.getElementById("btnRemoveFile");
+
+    const tabBtnEn = document.getElementById("tabBtnEn");
+    const tabBtnJa = document.getElementById("tabBtnJa");
+    const tabBtnBoth = document.getElementById("tabBtnBoth");
+    const viewEnglish = document.getElementById("viewEnglish");
+    const viewJapanese = document.getElementById("viewJapanese");
+    const viewBoth = document.getElementById("viewBoth");
+    const emptyState = document.getElementById("emptyState");
+    const loadingOverlay = document.getElementById("loadingOverlay");
+
+    const contentEn = document.getElementById("contentEn");
+    const contentJa = document.getElementById("contentJa");
+    const contentBothEn = document.getElementById("contentBothEn");
+    const contentBothJa = document.getElementById("contentBothJa");
+    const enWordCount = document.getElementById("enWordCount");
+    const jaCharCount = document.getElementById("jaCharCount");
+
+    const notesCard = document.getElementById("notesCard");
+    const translationNotesText = document.getElementById("translationNotesText");
+
+    const glossaryTableBody = document.getElementById("glossaryTableBody");
+    const emptyGlossaryRow = document.getElementById("emptyGlossaryRow");
+    const glossaryCountBadge = document.getElementById("glossaryCountBadge");
+    const btnCopyGlossaryMarkdown = document.getElementById("btnCopyGlossaryMarkdown");
+    const btnExportCsv = document.getElementById("btnExportCsv");
+    const btnCopyTranslation = document.getElementById("btnCopyTranslation");
+    const btnSpeak = document.getElementById("btnSpeak");
+    const btnPauseSpeech = document.getElementById("btnPauseSpeech");
+    const btnStopSpeech = document.getElementById("btnStopSpeech");
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium text-white transition-all transform duration-300 translate-y-2 opacity-0 ${
+        type === 'success' ? 'bg-emerald-600' :
+        type === 'error' ? 'bg-rose-600' :
+        type === 'warning' ? 'bg-amber-600' : 'bg-slate-800'
+      }`;
+
+      const icon = type === 'success' ? 'fa-check' :
+                   type === 'error' ? 'fa-circle-exclamation' :
+                   type === 'warning' ? 'fa-triangle-exclamation' : 'fa-info';
+
+      toast.innerHTML = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-x-4');
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    // Fallback-safe Clipboard Copy (without navigator.clipboard risk in iframes)
+    function copyTextToClipboard(text, successMsg = "已複製到剪貼簿") {
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        const successful = document.execCommand("copy");
+        document.body.removeChild(textarea);
+        if (successful) {
+          showToast(successMsg, "success");
+        } else {
+          showToast("複製失敗，請手動選取複製", "warning");
+        }
+      } catch (err) {
+        showToast("無法存取剪貼簿: " + err.message, "error");
+      }
+    }
+
+    const SAMPLE_TEXT = `【AI驅動次世代雲端醫療健康管理平台產品發表】
+我們很高興向大家介紹「智醫鏈」（SmartCare Link）。本系統採用自主研發的神經網絡模型，針對台灣與亞洲病患的「健保電子病歷」（Electronic Medical Records）提供即時去識別化資料探勘。
+
+核心功能包括：
+1. 「智慧檢傷分類」（Smart Triage）：結合穿戴式裝置偵測心律不整（Arrhythmia）與突發性休克。
+2. 「遠距視訊看診」（Telehealth Clinic）：符合各國個人資料保護法（如台灣個資法、美國HIPAA規範與日本個人情報保護法）。
+3. 「便民雲端藥局取藥」（Cloud Rx Pickup）：病友可持慢性病連續處方箋於全台特約藥局快速取藥。
+
+我們誠摯邀請矽谷創投與東京醫療法人蒞臨下個月於台北南港展覽館舉辦的全球發布會！`;
+
+    btnSampleText.addEventListener("click", () => {
+      sourceTextInput.value = SAMPLE_TEXT;
+      updateCharCount();
+      showToast("已載入醫療科技發表會範例內容", "info");
+    });
+
+    btnClearAll.addEventListener("click", () => {
+      sourceTextInput.value = "";
+      state.attachedFile = null;
+      fileInput.value = "";
+      fileAttachedCard.classList.add("hidden");
+      dropZone.classList.remove("hidden");
+      updateCharCount();
+      clearOutputViews();
+      showToast("已清空所有內容", "info");
+    });
+
+    function updateCharCount() {
+      const len = sourceTextInput.value.length;
+      charCount.textContent = `${len} 字元`;
+    }
+
+    sourceTextInput.addEventListener("input", updateCharCount);
+
+    dropZone.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("border-indigo-500", "bg-indigo-50/50");
+    });
+    dropZone.addEventListener("dragleave", () => {
+      dropZone.classList.remove("border-indigo-500", "bg-indigo-50/50");
+    });
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("border-indigo-500", "bg-indigo-50/50");
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleFileSelection(e.dataTransfer.files[0]);
+      }
+    });
+
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) {
+        handleFileSelection(e.target.files[0]);
+      }
+    });
+
+    btnRemoveFile.addEventListener("click", () => {
+      state.attachedFile = null;
+      fileInput.value = "";
+      fileAttachedCard.classList.add("hidden");
+      dropZone.classList.remove("hidden");
+      showToast("已移除附檔", "info");
+    });
+
+    function handleFileSelection(file) {
+      const isText = file.type.startsWith("text/") || 
+                     file.name.endsWith(".txt") || 
+                     file.name.endsWith(".md") || 
+                     file.name.endsWith(".json") || 
+                     file.name.endsWith(".csv");
+      const isImage = file.type.startsWith("image/");
+      const isPdf = file.type === "application/pdf" || file.name.endsWith(".pdf");
+
+      if (!isText && !isImage && !isPdf) {
+        showToast("目前支援文字檔 (.txt/.md)、圖片 (.png/.jpg) 或 PDF 檔案", "warning");
+        return;
+      }
+
+      fileNameDisplay.textContent = file.name;
+      fileSizeDisplay.textContent = `(${(file.size / 1024).toFixed(1)} KB)`;
+      fileAttachedCard.classList.remove("hidden");
+      dropZone.classList.add("hidden");
+
+      const reader = new FileReader();
+
+      if (isText) {
+        reader.onload = (event) => {
+          state.attachedFile = {
+            name: file.name,
+            size: file.size,
+            type: file.type || "text/plain",
+            isBinary: false,
+            content: event.target.result
+          };
+          if (!sourceTextInput.value.trim()) {
+            sourceTextInput.value = event.target.result;
+            updateCharCount();
+          }
+          showToast(`已載入文字檔案：${file.name}`, "success");
+        };
+        reader.readAsText(file, "UTF-8");
+      } else {
+        // Binary or Image/PDF
+        reader.onload = (event) => {
+          const base64Data = event.target.result.split(',')[1];
+          state.attachedFile = {
+            name: file.name,
+            size: file.size,
+            type: file.type || (isPdf ? "application/pdf" : "image/png"),
+            isBinary: true,
+            mimeType: file.type || (isPdf ? "application/pdf" : "image/png"),
+            data: base64Data
+          };
+          showToast(`已附帶檔案：${file.name}（翻譯時將直接交由多模態引擎解析）`, "success");
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      
+      // Reset buttons
+      [tabBtnEn, tabBtnJa, tabBtnBoth].forEach(btn => {
+        btn.className = "px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5";
+      });
+
+      viewEnglish.classList.add("hidden");
+      viewJapanese.classList.add("hidden");
+      viewBoth.classList.add("hidden");
+
+      if (tab === "en") {
+        tabBtnEn.className = "px-3 py-1.5 rounded-lg bg-white shadow-sm text-indigo-700 font-semibold transition flex items-center gap-1.5";
+        if (state.translationData) viewEnglish.classList.remove("hidden");
+      } else if (tab === "ja") {
+        tabBtnJa.className = "px-3 py-1.5 rounded-lg bg-white shadow-sm text-indigo-700 font-semibold transition flex items-center gap-1.5";
+        if (state.translationData) viewJapanese.classList.remove("hidden");
+      } else if (tab === "both") {
+        tabBtnBoth.className = "px-3 py-1.5 rounded-lg bg-white shadow-sm text-indigo-700 font-semibold transition flex items-center gap-1.5";
+        if (state.translationData) viewBoth.classList.remove("hidden");
+      }
+
+      if (!state.translationData) {
+        emptyState.classList.remove("hidden");
+      } else {
+        emptyState.classList.add("hidden");
+      }
+    }
+
+    tabBtnEn.addEventListener("click", () => switchTab("en"));
+    tabBtnJa.addEventListener("click", () => switchTab("ja"));
+    tabBtnBoth.addEventListener("click", () => switchTab("both"));
+
+    function clearOutputViews() {
+      stopSpeechSynthesis();
+      state.translationData = null;
+      state.confirmedTerms.clear();
+      contentEn.textContent = "";
+      contentJa.textContent = "";
+      contentBothEn.textContent = "";
+      contentBothJa.textContent = "";
+      notesCard.classList.add("hidden");
+      emptyState.classList.remove("hidden");
+      viewEnglish.classList.add("hidden");
+      viewJapanese.classList.add("hidden");
+      viewBoth.classList.add("hidden");
+      glossaryTableBody.innerHTML = "";
+      glossaryTableBody.appendChild(emptyGlossaryRow);
+      glossaryCountBadge.textContent = "共 0 項";
+    }
+
+    async function translateContent() {
+      const text = sourceTextInput.value.trim();
+      const hasFile = !!state.attachedFile;
+
+      if (!text && !hasFile) {
+        showToast("請輸入文字內容或上傳檔案！", "warning");
+        return;
+      }
+
+      if (state.isTranslating) return;
+
+      state.isTranslating = true;
+      btnTranslate.disabled = true;
+      btnTranslate.innerHTML = `<i class="fa-solid fa-spinner animate-spin"></i> <span>翻譯中...</span>`;
+      loadingOverlay.classList.remove("hidden");
+      emptyState.classList.add("hidden");
+
+      const tone = toneSelect.value;
+      const toneDescriptions = {
+        business: "商務正式語調（英文使用標準商業書信與專業合約措辭；日文嚴謹使用敬語、謙讓語與商務和製漢字）",
+        tech: "科技在地化風格（符合美國矽谷IT慣用語、日文精準區分カタカナ外來語與標準IT行業規範）",
+        marketing: "行銷宣傳與創意風格（具吸引力、符合英美在地標語文化、日文富自然語感與生活共鳴）",
+        casual: "自然親切日常對話風格（流暢口語、合乎現代社群網路或日常會話慣用語）"
+      };
+
+      const systemInstruction = `你是一位世界頂尖的國際在地化（Localization）翻譯大師與術語庫專家（Glossary & Terminology Specialist）。
+你的職責：
+1. 將使用者的來源文本（或所附圖片/文件中的內容）翻譯成地道且精準的【英文】與【日文】。
+2. 風格設定：${toneDescriptions[tone]}。
+3. 關鍵任務【專有名詞在地化建議表】：
+   - 深入萃取所有專有名詞（包括：品牌名、技術名詞、法規或機構名稱、職稱、產業縮寫、地名、文化概念詞）。
+   - 提供英、美當地市場的慣用語法（並說明文化脈絡或差異，例如 US vs UK 或法規對應）。
+   - 提供日本當地的習慣譯法（清楚說明使用片假名 Katakana、標準和製漢語、或是業界特有通稱）。
+   - 提供 1 至 3 個在地化替代建議（Alternatives），供使用者審核確認。
+4. 針對整體翻譯提供簡要的在地化背景解說（translationNotes）。
+
+請務必嚴格依照指定的 JSON Schema 格式輸出。`;
+
+      // Construct Prompt Parts
+      const userPromptParts = [];
+
+      if (state.attachedFile && state.attachedFile.isBinary) {
+        userPromptParts.push({
+          inlineData: {
+            mimeType: state.attachedFile.mimeType,
+            data: state.attachedFile.data
+          }
+        });
+        userPromptParts.push({
+          text: `請分析此檔案內容，並結合以下附帶說明文字進行在地化英日翻譯：\n${text ? text : "(檔案為主體，請提取其中內容翻譯)"}`
+        });
+      } else {
+        const fullText = text || (state.attachedFile ? state.attachedFile.content : "");
+        userPromptParts.push({
+          text: `請翻譯以下內容：\n\n"""\n${fullText}\n"""`
+        });
+      }
+
+      // JSON Schema Definition
+      const payload = {
+        contents: [{
+          role: "user",
+          parts: userPromptParts
+        }],
+        systemInstruction: {
+          parts: [{ text: systemInstruction }]
+        },
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              englishTranslation: { 
+                type: "STRING", 
+                description: "自然、道地且符合指定語氣風格的英文完整譯文" 
+              },
+              japaneseTranslation: { 
+                type: "STRING", 
+                description: "符合日本當地商務或文化習慣的日文完整譯文" 
+              },
+              translationNotes: { 
+                type: "STRING", 
+                description: "針對本篇翻譯之英美與日本在地化調整重點說明（繁體中文解說）" 
+              },
+              glossary: {
+                type: "ARRAY",
+                description: "文本中萃取之專有名詞、品牌名、專有技術或文化概念詞建議表",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    original: { type: "STRING", description: "原文中的專有名詞" },
+                    category: { 
+                      type: "STRING", 
+                      description: "詞彙分類，例如：科技技術、商務法規、品牌/產品、醫療健康、文化習俗" 
+                    },
+                    englishTerm: { type: "STRING", description: "在地化建議之英文譯名" },
+                    englishNotes: { type: "STRING", description: "英語在地化用法背景、US/UK差異或業界慣用法" },
+                    japaneseTerm: { type: "STRING", description: "在地化建議之日文譯名（含片假名或業界表記）" },
+                    japaneseNotes: { type: "STRING", description: "日文在地化用法背景、語感差異或表記慣例" },
+                    alternatives: { 
+                      type: "ARRAY", 
+                      items: { type: "STRING" },
+                      description: "供確認之備選在地化稱呼（1~3個）" 
+                    }
+                  },
+                  required: ["original", "category", "englishTerm", "englishNotes", "japaneseTerm", "japaneseNotes", "alternatives"]
+                }
+              }
+            },
+            required: ["englishTranslation", "japaneseTranslation", "glossary"]
+          }
+        }
+      };
+
+      const apiKey = ""; // Provided by Canvas runtime environment
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      async function fetchWithRetry(url, options, retries = 3, delay = 1000) {
+        for (let i = 0; i < retries; i++) {
+          try {
+            const res = await fetch(url, options);
+            if (!res.ok) {
+              const errData = await res.json().catch(() => ({}));
+              throw new Error(errData.error?.message || `HTTP ${res.status}`);
+            }
+            return await res.json();
+          } catch (err) {
+            if (i === retries - 1) throw err;
+            await new Promise(resolve => setTimeout(resolve, delay * Math.pow(2, i)));
+          }
+        }
+      }
+
+      try {
+        const result = await fetchWithRetry(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        const rawJsonText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!rawJsonText) {
+          throw new Error("模型未回傳有效內容，請重試。");
+        }
+
+        const parsedData = JSON.parse(rawJsonText);
+        state.translationData = parsedData;
+
+        renderTranslationResults(parsedData);
+        showToast("雙語在地化翻譯與專有名詞建議已生成完成！", "success");
+      } catch (error) {
+        console.error("Translation Error:", error);
+        showToast("翻譯發生錯誤: " + (error.message || "網路連線異常"), "error");
+      } finally {
+        state.isTranslating = false;
+        btnTranslate.disabled = false;
+        btnTranslate.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> <span>翻譯並生成專有名詞表</span>`;
+        loadingOverlay.classList.add("hidden");
+      }
+    }
+
+    btnTranslate.addEventListener("click", translateContent);
+
+    function renderTranslationResults(data) {
+      // 1. Populate text contents
+      contentEn.textContent = data.englishTranslation || "";
+      contentJa.textContent = data.japaneseTranslation || "";
+      contentBothEn.textContent = data.englishTranslation || "";
+      contentBothJa.textContent = data.japaneseTranslation || "";
+
+      // Count metrics
+      const enWords = data.englishTranslation ? data.englishTranslation.trim().split(/\s+/).length : 0;
+      const jaChars = data.japaneseTranslation ? data.japaneseTranslation.length : 0;
+      enWordCount.textContent = `${enWords} words`;
+      jaCharCount.textContent = `${jaChars} 文字`;
+
+      // 2. Translation Rationale / Notes
+      if (data.translationNotes) {
+        translationNotesText.innerHTML = `<strong>在地化考量與文化備註：</strong> ${escapeHtml(data.translationNotes)}`;
+        notesCard.classList.remove("hidden");
+      } else {
+        notesCard.classList.add("hidden");
+      }
+
+      // 3. Switch to current view
+      switchTab(state.activeTab);
+
+      // 4. Render Glossary Table
+      renderGlossaryTable(data.glossary || []);
+    }
+
+    function renderGlossaryTable(glossaryList) {
+      glossaryTableBody.innerHTML = "";
+      glossaryCountBadge.textContent = `共 ${glossaryList.length} 項`;
+
+      if (!glossaryList || glossaryList.length === 0) {
+        const row = document.createElement("tr");
+        row.innerHTML = `<td colspan="6" class="py-8 text-center text-slate-400">未在此段內容中偵測到特殊專有名詞，系統已採用通用在地化翻譯。</td>`;
+        glossaryTableBody.appendChild(row);
+        return;
+      }
+
+      glossaryList.forEach((item, index) => {
+        const isConfirmed = state.confirmedTerms.has(index);
+        const tr = document.createElement("tr");
+        tr.className = `hover:bg-slate-50/80 transition-colors ${isConfirmed ? 'bg-emerald-50/30' : ''}`;
+        
+        const alternativesHtml = (item.alternatives && item.alternatives.length > 0)
+          ? item.alternatives.map(alt => `<button type="button" onclick="copyTextToClipboard('${escapeHtml(alt).replace(/'/g, "\\'")}', '已複製備選詞：${escapeHtml(alt).replace(/'/g, "\\'")}')" class="inline-block bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-600 text-[11px] px-2 py-0.5 rounded-md mr-1 mb-1 transition cursor-pointer" title="點擊複製此備選詞">${escapeHtml(alt)}</button>`).join("")
+          : `<span class="text-slate-400 text-[11px]">無其他建議</span>`;
+
+        tr.innerHTML = `
+          <td class="py-3 px-3 text-center">
+            <input type="checkbox" ${isConfirmed ? 'checked' : ''} data-index="${index}" class="term-checkbox w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer">
+          </td>
+          <td class="py-3 px-4 font-semibold text-slate-900">
+            ${escapeHtml(item.original)}
+          </td>
+          <td class="py-3 px-3">
+            <span class="inline-block bg-indigo-50 text-indigo-700 border border-indigo-100 text-[10px] font-medium px-2 py-0.5 rounded-full">
+              ${escapeHtml(item.category || '專有名詞')}
+            </span>
+          </td>
+          <td class="py-3 px-4">
+            <div class="font-semibold text-slate-800 flex items-center gap-1.5">
+              <span>${escapeHtml(item.englishTerm)}</span>
+              <button type="button" onclick="copyTextToClipboard('${escapeHtml(item.englishTerm).replace(/'/g, "\\'")}', '已複製英文譯名')" class="text-slate-400 hover:text-indigo-600 text-[11px] transition" title="複製英文譯名">
+                <i class="fa-regular fa-copy"></i>
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">${escapeHtml(item.englishNotes || '')}</p>
+          </td>
+          <td class="py-3 px-4">
+            <div class="font-semibold text-slate-800 flex items-center gap-1.5">
+              <span>${escapeHtml(item.japaneseTerm)}</span>
+              <button type="button" onclick="copyTextToClipboard('${escapeHtml(item.japaneseTerm).replace(/'/g, "\\'")}', '已複製日文譯名')" class="text-slate-400 hover:text-indigo-600 text-[11px] transition" title="複製日文譯名">
+                <i class="fa-regular fa-copy"></i>
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">${escapeHtml(item.japaneseNotes || '')}</p>
+          </td>
+          <td class="py-3 px-4">
+            <div class="flex flex-wrap">${alternativesHtml}</div>
+          </td>
+        `;
+
+        const checkbox = tr.querySelector(".term-checkbox");
+        checkbox.addEventListener("change", (e) => {
+          if (e.target.checked) {
+            state.confirmedTerms.add(index);
+            tr.classList.add("bg-emerald-50/30");
+          } else {
+            state.confirmedTerms.delete(index);
+            tr.classList.remove("bg-emerald-50/30");
+          }
+        });
+
+        glossaryTableBody.appendChild(tr);
+      });
+    }
+
+    function escapeHtml(unsafe) {
+      if (!unsafe) return "";
+      return String(unsafe)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // Copy current translation text
+    btnCopyTranslation.addEventListener("click", () => {
+      if (!state.translationData) {
+        showToast("目前沒有可複製的翻譯內容", "warning");
+        return;
+      }
+      let textToCopy = "";
+      if (state.activeTab === "en") {
+        textToCopy = state.translationData.englishTranslation || "";
+      } else if (state.activeTab === "ja") {
+        textToCopy = state.translationData.japaneseTranslation || "";
+      } else {
+        textToCopy = `【English】\n${state.translationData.englishTranslation || ""}\n\n【日本語】\n${state.translationData.japaneseTranslation || ""}`;
+      }
+      copyTextToClipboard(textToCopy, "已複製目前譯文到剪貼簿！");
+    });
+
+    // Web Speech API Voice synthesis with Play, Pause/Resume, and Stop
+    let speechState = 'idle'; // 'idle' | 'playing' | 'paused'
+
+    function updateSpeechUI(newState) {
+      speechState = newState;
+      if (newState === 'idle') {
+        btnSpeak.classList.remove("hidden");
+        btnSpeak.innerHTML = `<i class="fa-solid fa-play"></i><span class="hidden md:inline text-[11px] font-medium">朗讀</span>`;
+        btnSpeak.title = "開始朗讀";
+        btnPauseSpeech.classList.add("hidden");
+        btnStopSpeech.classList.add("hidden");
+      } else if (newState === 'playing') {
+        btnSpeak.classList.add("hidden");
+        btnPauseSpeech.classList.remove("hidden");
+        btnStopSpeech.classList.remove("hidden");
+      } else if (newState === 'paused') {
+        btnSpeak.classList.remove("hidden");
+        btnSpeak.innerHTML = `<i class="fa-solid fa-play text-emerald-600"></i><span class="hidden md:inline text-[11px] font-medium text-emerald-700">繼續</span>`;
+        btnSpeak.title = "繼續播放";
+        btnPauseSpeech.classList.add("hidden");
+        btnStopSpeech.classList.remove("hidden");
+      }
+    }
+
+    function stopSpeechSynthesis() {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      updateSpeechUI('idle');
+    }
+
+    btnSpeak.addEventListener("click", () => {
+      if (!state.translationData) {
+        showToast("尚無譯文可朗讀", "warning");
+        return;
+      }
+      if (!('speechSynthesis' in window)) {
+        showToast("瀏覽器不支援語音朗讀功能", "warning");
+        return;
+      }
+
+      // If currently paused, resume playback
+      if (speechState === 'paused' && window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+        updateSpeechUI('playing');
+        showToast("繼續語音朗讀", "info");
+        return;
+      }
+
+      window.speechSynthesis.cancel(); // Reset any stuck speech queue
+
+      let textToRead = "";
+      let langCode = "en-US";
+
+      if (state.activeTab === "ja") {
+        textToRead = state.translationData.japaneseTranslation;
+        langCode = "ja-JP";
+      } else {
+        textToRead = state.translationData.englishTranslation;
+        langCode = "en-US";
+      }
+
+      if (!textToRead) {
+        showToast("目前分頁沒有可朗讀的文字", "warning");
+        return;
+      }
+
+      const utterance = new SpeechSynthesisUtterance(textToRead);
+      utterance.lang = langCode;
+      utterance.rate = 1.0;
+
+      utterance.onstart = () => {
+        updateSpeechUI('playing');
+        showToast(`正在語音朗讀 (${langCode})...`, "info");
+      };
+
+      utterance.onend = () => {
+        updateSpeechUI('idle');
+      };
+
+      utterance.onerror = (event) => {
+        // Ignore 'interrupted' or 'canceled' triggered by user stopping manually
+        if (event.error !== 'interrupted' && event.error !== 'canceled') {
+          showToast("語音播放中斷或失敗", "warning");
+        }
+        updateSpeechUI('idle');
+      };
+
+      window.speechSynthesis.speak(utterance);
+    });
+
+    btnPauseSpeech.addEventListener("click", () => {
+      if ('speechSynthesis' in window && window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+        window.speechSynthesis.pause();
+        updateSpeechUI('paused');
+        showToast("已暫停語音朗讀", "info");
+      }
+    });
+
+    btnStopSpeech.addEventListener("click", () => {
+      stopSpeechSynthesis();
+      showToast("已停止語音朗讀", "info");
+    });
+
+    // Ensure speech stops cleanly when switching language tabs or unloading page
+    [tabBtnEn, tabBtnJa, tabBtnBoth].forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (speechState !== 'idle') {
+          stopSpeechSynthesis();
+        }
+      });
+    });
+
+    window.addEventListener("beforeunload", () => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    });
+
+    // Export Glossary as Markdown
+    btnCopyGlossaryMarkdown.addEventListener("click", () => {
+      if (!state.translationData || !state.translationData.glossary || state.translationData.glossary.length === 0) {
+        showToast("目前無專有名詞建議表可複製", "warning");
+        return;
+      }
+
+      let md = "| 確認狀態 | 原文專有名詞 | 分類 | 英語在地化譯法 | 日語在地化譯法 | 備選建議 |\n";
+      md += "| :---: | :--- | :--- | :--- | :--- | :--- |\n";
+
+      state.translationData.glossary.forEach((item, index) => {
+        const status = state.confirmedTerms.has(index) ? "✅ 已核准" : "⏳ 待審核";
+        const alts = (item.alternatives || []).join(", ");
+        md += `| ${status} | ${item.original} | ${item.category || '-'} | ${item.englishTerm} (${item.englishNotes || ''}) | ${item.japaneseTerm} (${item.japaneseNotes || ''}) | ${alts || '-'} |\n`;
+      });
+
+      copyTextToClipboard(md, "已將專有名詞確認表複製為 Markdown 格式！");
+    });
+
+    // Export CSV
+    btnExportCsv.addEventListener("click", () => {
+      if (!state.translationData || !state.translationData.glossary || state.translationData.glossary.length === 0) {
+        showToast("目前無專有名詞建議表可匯出", "warning");
+        return;
+      }
+
+      const rows = [
+        ["確認狀態", "原文專有名詞", "分類", "英語在地化譯名", "英語文化脈絡備註", "日語在地化譯名", "日語文化脈絡備註", "其他在地化備選詞"]
+      ];
+
+      state.translationData.glossary.forEach((item, index) => {
+        rows.push([
+          state.confirmedTerms.has(index) ? "已確認" : "待確認",
+          item.original,
+          item.category || "",
+          item.englishTerm,
+          item.englishNotes || "",
+          item.japaneseTerm,
+          item.japaneseNotes || "",
+          (item.alternatives || []).join("; ")
+        ]);
+      });
+
+      const csvContent = "\uFEFF" + rows.map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", `在地化專有名詞建議表_${new Date().toISOString().slice(0,10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast("已成功匯出 CSV 術語對照表！", "success");
+    });
+
+    window.addEventListener("load", () => {
+      updateCharCount();
+      console.log("Translation and Localization Assistant initialized.");
+    });
+  </script>
+</body>
+</html>
